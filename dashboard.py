@@ -1,5 +1,6 @@
 import csv
 import html
+import math
 import sys
 from pathlib import Path
 
@@ -29,24 +30,30 @@ def build_report_html(
     alert_count: int,
 ) -> str:
     count = len(records)
-    y_min = 0.0
-    y_max = max(65.0, float(int(max_temp) + 5))
+    y_min = BAR_BASE
+    y_max = max(62.0, float(math.ceil((max_temp + 2.0) / 2.0) * 2))
 
-    chart_width = 820
+    chart_width = 860
     chart_height = 290
-    pad_left = 54
-    pad_right = 24
+    pad_left = 56
+    pad_right = 76
     pad_top = 28
-    pad_bottom = 40
+    pad_bottom = 38
     plot_w = chart_width - pad_left - pad_right
     plot_h = chart_height - pad_top - pad_bottom
 
     def y_pos(val: float) -> float:
-        ratio = (val - y_min) / (y_max - y_min)
+        clamped = max(y_min, val)
+        ratio = (clamped - y_min) / (y_max - y_min)
         return pad_top + plot_h * (1.0 - ratio)
 
     grid_lines = []
-    for tick in range(0, int(y_max) + 1, 10):
+    tick_values = [45, 50, 55, 60]
+    if y_max > 62:
+        tick_values.append(int(y_max))
+    for tick in tick_values:
+        if tick > y_max:
+            continue
         y = y_pos(float(tick))
         grid_lines.append(
             f'<line x1="{pad_left}" y1="{y:.1f}" x2="{chart_width - pad_right}" y2="{y:.1f}" stroke="#e2e8f0" stroke-width="1" />'
@@ -60,15 +67,23 @@ def build_report_html(
         cx = pad_left + bar_slot * (idx + 0.5)
         bx = cx - bar_w / 2
         by = y_pos(temp)
-        bh = max(2.0, (pad_top + plot_h) - by)
+        bh = max(3.0, (pad_top + plot_h) - by)
         is_alert = temp > THRESHOLD
         fill = "#dc2626" if is_alert else "#2563eb"
         label_color = "#b91c1c" if is_alert else "#1e3a8a"
         bars_svg.append(
             f'<rect x="{bx:.1f}" y="{by:.1f}" width="{bar_w:.1f}" height="{bh:.1f}" rx="6" fill="{fill}" />'
-            f'<text x="{cx:.1f}" y="{by - 7:.1f}" text-anchor="middle" font-size="12" font-weight="700" fill="{label_color}">{temp:.1f}°</text>'
+            f'<text x="{cx:.1f}" y="{by - 8:.1f}" text-anchor="middle" font-size="12" font-weight="700" fill="{label_color}">{temp:.1f}°</text>'
             f'<text x="{cx:.1f}" y="{pad_top + plot_h + 22:.1f}" text-anchor="middle" font-size="12" fill="#334155">{html.escape(time_str)}</text>'
         )
+
+    threshold_y = y_pos(THRESHOLD)
+    threshold_svg = (
+        f'<line x1="{pad_left}" y1="{threshold_y:.1f}" x2="{chart_width - pad_right}" y2="{threshold_y:.1f}" '
+        f'stroke="#dc2626" stroke-width="2" stroke-dasharray="6,4" />'
+        f'<rect x="{chart_width - pad_right + 6}" y="{threshold_y - 11:.1f}" width="66" height="22" rx="6" fill="#fee2e2" />'
+        f'<text x="{chart_width - pad_right + 39}" y="{threshold_y + 4:.1f}" text-anchor="middle" font-size="11" font-weight="700" fill="#dc2626">기준 {int(THRESHOLD)}°C</text>'
+    )
 
     rows_html = []
     for time_str, temp in records:
@@ -99,57 +114,57 @@ def build_report_html(
       font-family: 'Malgun Gothic', 'Apple SD Gothic Neo', 'Noto Sans KR', sans-serif;
       background: #f1f5f9;
       color: #0f172a;
-      padding: 28px 24px;
+      padding: 22px 24px;
     }}
     .container {{
-      max-width: 920px;
+      max-width: 940px;
       margin: 0 auto;
     }}
     header {{
       background: linear-gradient(135deg, #1d4ed8, #2563eb);
       color: #ffffff;
       border-radius: 16px;
-      padding: 24px 28px;
-      margin-bottom: 20px;
+      padding: 20px 26px;
+      margin-bottom: 16px;
       box-shadow: 0 8px 20px rgba(37, 99, 235, 0.18);
     }}
     header h1 {{
-      font-size: 26px;
+      font-size: 25px;
       font-weight: 800;
-      margin-bottom: 6px;
+      margin-bottom: 4px;
     }}
     header p {{
-      font-size: 14px;
-      opacity: 0.9;
+      font-size: 13px;
+      opacity: 0.92;
     }}
     .cards {{
       display: grid;
       grid-template-columns: repeat(4, 1fr);
       gap: 14px;
-      margin-bottom: 20px;
+      margin-bottom: 16px;
     }}
     .card {{
       background: #ffffff;
       border-radius: 14px;
-      padding: 18px 20px;
+      padding: 16px 18px;
       border: 1px solid #e2e8f0;
       box-shadow: 0 2px 8px rgba(15, 23, 42, 0.04);
     }}
     .card-label {{
       font-size: 13px;
       color: #64748b;
-      margin-bottom: 8px;
+      margin-bottom: 6px;
       font-weight: 600;
     }}
     .card-value {{
-      font-size: 24px;
+      font-size: 23px;
       font-weight: 800;
       color: #1d4ed8;
     }}
     .card-sub {{
       font-size: 12px;
       color: #64748b;
-      margin-top: 4px;
+      margin-top: 3px;
     }}
     .card-alert .card-value {{
       color: #dc2626;
@@ -157,19 +172,24 @@ def build_report_html(
     .panel {{
       background: #ffffff;
       border-radius: 14px;
-      padding: 20px 24px;
+      padding: 18px 22px;
       border: 1px solid #e2e8f0;
       box-shadow: 0 2px 8px rgba(15, 23, 42, 0.04);
-      margin-bottom: 20px;
+      margin-bottom: 16px;
+    }}
+    .panel:last-child {{
+      margin-bottom: 0;
     }}
     .panel-title {{
-      font-size: 17px;
+      font-size: 16px;
       font-weight: 700;
       color: #0f172a;
-      margin-bottom: 14px;
+      margin-bottom: 10px;
       display: flex;
       justify-content: space-between;
       align-items: center;
+      flex-wrap: wrap;
+      gap: 8px;
     }}
     .legend {{
       display: flex;
@@ -189,9 +209,14 @@ def build_report_html(
       border-radius: 3px;
       display: inline-block;
     }}
+    .dash-line {{
+      width: 14px;
+      height: 0;
+      border-top: 2px dashed #dc2626;
+      display: inline-block;
+    }}
     .chart-wrap {{
       width: 100%;
-      overflow-x: auto;
     }}
     svg {{
       width: 100%;
@@ -201,10 +226,10 @@ def build_report_html(
     table {{
       width: 100%;
       border-collapse: collapse;
-      font-size: 14px;
+      font-size: 13.5px;
     }}
     th, td {{
-      padding: 10px 14px;
+      padding: 8px 14px;
       text-align: left;
       border-bottom: 1px solid #e2e8f0;
     }}
@@ -218,7 +243,7 @@ def build_report_html(
     }}
     .badge {{
       display: inline-block;
-      padding: 3px 10px;
+      padding: 2px 10px;
       border-radius: 999px;
       font-size: 12px;
       font-weight: 700;
@@ -237,7 +262,7 @@ def build_report_html(
   <div class="container">
     <header>
       <h1>우리 공장 온도 관제판</h1>
-      <p>센서 온도 기록 실시간 요약 및 {int(THRESHOLD)}도 초과 경보 현황</p>
+      <p>센서 온도 기록 실시간 요약 및 {int(THRESHOLD)}도 초과 경보 현황 (기준선 45°C ~)</p>
     </header>
 
     <section class="cards">
@@ -269,6 +294,7 @@ def build_report_html(
         <div class="legend">
           <span><i class="dot" style="background:#2563eb;"></i>정상 ({int(THRESHOLD)}도 이하)</span>
           <span><i class="dot" style="background:#dc2626;"></i>경보 ({int(THRESHOLD)}도 초과)</span>
+          <span><i class="dash-line"></i>기준선 ({int(THRESHOLD)}°C)</span>
         </div>
       </div>
       <div class="chart-wrap">
@@ -276,6 +302,7 @@ def build_report_html(
           {"".join(grid_lines)}
           <line x1="{pad_left}" y1="{pad_top + plot_h}" x2="{chart_width - pad_right}" y2="{pad_top + plot_h}" stroke="#94a3b8" stroke-width="1.5" />
           {"".join(bars_svg)}
+          {threshold_svg}
         </svg>
       </div>
     </section>
